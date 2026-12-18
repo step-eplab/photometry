@@ -1,13 +1,18 @@
 NUMBER                      #Running object number
 VECTOR_ASSOC                #ASSOCiated parameter vector
 MAG_APER[1]                 #Fixed aperture magnitude vector                           [mag]
-MAG_APER[2]                 #Fixed aperture magnitude vector                           [mag]
-MAG_APER[3]                 #Fixed aperture magnitude vector                           [mag]
-MAG_APER[4]                 #Fixed aperture magnitude vector                           [mag]
-X_IMAGE                  #Object position along x                                   [pixel]
-Y_IMAGE                  #Object position along y                                   [pixel]
-FLAGS                    #Extraction flags
-BACKGROUND               Background at centroid position                           [count]
+X_IMAGE                   #Object position along x                                   [pixel]
+Y_IMAGE                   #Object position along y                                   [pixel]
+
+
+#MAG_APER[1]                 #Fixed aperture magnitude vector                           [mag]
+#MAG_APER[2]                 #Fixed aperture magnitude vector                           [mag]
+#MAG_APER[3]                 #Fixed aperture magnitude vector                           [mag]
+#MAG_APER[4]                 #Fixed aperture magnitude vector                           [mag]
+#X_IMAGE                  #Object position along x                                   [pixel]
+#Y_IMAGE                  #Object position along y                                   [pixel]
+#FLAGS                    #Extraction flags
+#BACKGROUND               Background at centroid position                           [count]
 
 
 
