@@ -18,16 +18,16 @@ import astropy.io.ascii as asc
 '''
 
 config_name = config_name_RI
-date = '24.12.20'
-dir_save = f'/home/fedora/Downloads/{date}/'
+date = '25.12.19'
+dir_save = f'/home/fedora/astronomy/STEP/main/data/F5/result/{date}/'
 
 '''
-def run(config_name, date, dir_save):    
+def run(config_name, date, dir_save, split_image=True):    
     with open(config_name, 'r') as file:
         configs = json.load(file)
     N_col = configs['PHOT_APERTURES'].count(',') + 1
     columns = np.concatenate(([''], '_' + np.arange(1, N_col).astype(str)))
-    columns = ['_1']
+    columns = ['']
     #############################
     date = date.replace('.','')
     
@@ -60,32 +60,55 @@ def run(config_name, date, dir_save):
     for i in range(len(columns)):
         DFs.append(pd.DataFrame(dtype=float))
     
-    # images
-    for file in files:
-        print(file)
-        name = file[:-4]
-        cat_name = dir_cat + name + '.cat'
-        data = asc.read(cat_name).to_pandas(index='NUMBER')
+    if split_image:
+        for file in files[:9]:
+            print(file)
+            name_i = file[:-4]
+            name = name_i[:-2]
+            cat_name = dir_cat + name_i + '.cat'
+            data = asc.read(cat_name).to_pandas(index='NUMBER')
+            data = data[data.MAG_APER<0]
+            
+            print(len(data))
+            data = data.sort_values(['VECTOR_ASSOC', 'MAG_APER'], ignore_index=True)
+            data = data.drop_duplicates(subset='VECTOR_ASSOC')
+            G_inx = data['VECTOR_ASSOC'].values
+            
+            # apertures
+            for i, col in enumerate(columns):
+                Mag = data[f'MAG_APER{col}'].values
+                
+                df = pd.DataFrame(data=Mag, index=G_inx, columns=JD[time[:,0]==name], dtype=float)
+                DFs[i] = pd.concat((DFs[i], df), axis=1)
+    
         
-        data = data.sort_values(['VECTOR_ASSOC', 'MAG_APER_1'], ignore_index=True)
-        data = data.drop_duplicates(subset='VECTOR_ASSOC')
-        G_inx = data['VECTOR_ASSOC'].values
-        
-        # apertures
+    else:
+        for file in files:
+            print(file)
+            name = file[:-4]
+            cat_name = dir_cat + name + '.cat'
+            data = asc.read(cat_name).to_pandas(index='NUMBER')
+            
+            data = data.sort_values(['VECTOR_ASSOC', 'MAG_APER'], ignore_index=True)
+            data = data.drop_duplicates(subset='VECTOR_ASSOC')
+            G_inx = data['VECTOR_ASSOC'].values
+            
+            # apertures
+            for i, col in enumerate(columns):
+                Mag = data[f'MAG_APER{col}'].values
+                
+                df = pd.DataFrame(data=Mag, index=G_inx, columns=JD[time[:,0]==name], dtype=float)
+                DFs[i] = pd.concat((DFs[i], df), axis=1)
+    
         for i, col in enumerate(columns):
-            Mag = data[f'MAG_APER{col}'].values
-
-            df = pd.DataFrame(data=Mag, index=G_inx, columns=JD[time[:,0]==name], dtype=float)
-            DFs[i] = pd.concat((DFs[i], df), axis=1)
-
-    for i, col in enumerate(columns):
-        name_df = f'{dir_lc}LC_{date}{col}.csv'
-        print(f'SAVE DataFrame {name_df}')
-        
-        D = DFs[i]
-        D = D.replace(99, np.nan)
-        D = D.loc[(len(D.columns[1:]) - D.isna().sum(axis=1))>100]
-        D.to_csv(name_df, index_label='g_inx')
+            name_df = f'{dir_lc}LC_{date}{col}.csv'
+            print(f'SAVE DataFrame {name_df}')
+            
+            D = DFs[i]
+            D = D.replace(99, np.nan)
+            D = D.dropna(axis=0, how='all')
+            #D = D.loc[(len(D.columns[1:]) - D.isna().sum(axis=1))>100]
+            D.to_csv(name_df, index_label='g_inx')
 
 
 

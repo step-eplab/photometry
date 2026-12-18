@@ -27,22 +27,26 @@ from astropy.time import Time
 from astropy.stats import SigmaClip
 from photutils.background import Background2D, MedianBackground
 
+import astropy.io.ascii as asc
+
 ###############################################################################
-def runReduce(frame, k, Master, dir_cal, back=True):
+def runReduce(frame, k, Master, dir_cal, back=True, N=50, sigma=5):
     if k==1:
         M_dark = Master[0]
         image_c = frame - M_dark
+        image_c = np.float32(image_c)
     if k==3:
         M_dark, M_flat = Master
         image_c = (frame - M_dark) / M_flat
-    image_c = np.float32(image_c)
+        image_c = np.float32(image_c)
+    else:
+        image_c = frame
     if back:
         bkg_estimator = MedianBackground()
-        bkg = Background2D(image_c, 50, sigma_clip=SigmaClip(sigma=5),
+        bkg = Background2D(image_c, N, sigma_clip=SigmaClip(sigma=sigma),
                            bkg_estimator=bkg_estimator)
 
         image_cb = image_c - bkg.background
-        image_cb = np.float32(image_cb)
         return image_cb
     else:
         return image_c
@@ -110,12 +114,14 @@ def runPhotometry(image_photom, se_config_2, name, catalog_path,
 
 # file = image_files[0]
 # dir_config = dir_configs
+# T = {}
 def process(T, file, img_size_X, img_size_Y, k, Master, dir_cal, dir_wcs, 
                             Params_dict, Params_list,
                             target, se_config_1, se_config_2, catalog_path,  
                             dir_config, dir_cat, dir_xym, aps,
                             ra=0, dec=0, rad=0,
-                            reduc=1, astrometry=1, photometry=1, remove_images=1):
+                            reduc=1, astrometry=1, photometry=1, remove_images=1,
+                            split_image=True):
     if file[-2:]=='xz':
         file_open = lzma.open(file)
         file = file[:-3]
@@ -134,50 +140,73 @@ def process(T, file, img_size_X, img_size_Y, k, Master, dir_cal, dir_wcs,
     if reduc:
         image_cb = runReduce(frame, k, Master, dir_cal)
         save_frame(image_cb, name=name, dir_save=dir_cal, hdr=hdr)
-    '''
-    g = [0, 1700, 1000, 3096, 2396, 4096]
-    parts = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]]
-    Y_grid = [g[:2], g[2:4], g[4:]]
-    X_grid = Y_grid
-    for part_i in range(9):
-        name_i = name + '_' + str(part_i)
-        n_y, n_x = parts[part_i]
-        X_i, Y_i = X_grid[n_x], Y_grid[n_y]
-        #print(part_i, X_i, Y_i, (X_i[1]-X_i[0]), (Y_i[1]-Y_i[0]))
-        image_i =  trim_frames(image_cb, Y=Y_i, X=X_i)
-        save_frame(image_i, name=name_i, dir_save=dir_cal, hdr=hdr)
-    #######################################
+
+    if split_image:
+        g = [0, 1700, 1000, 3096, 2396, 4096] 
+        parts = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]]
+        Y_grid = [g[:2], g[2:4], g[4:]]
+        X_grid = Y_grid
+        d = 10 # offset, pixels
+        res_names = []
+        for part_i in range(len(parts)):
+            name_i = name + f'_{part_i}'
+            n_y, n_x = parts[part_i]
+            X_i, Y_i = X_grid[n_x], Y_grid[n_y]
+            image_i =  trim_frames(image_cb, Y=Y_i, X=X_i)
+            save_frame(image_i, name=name_i, dir_save=dir_cal, hdr=hdr)
+        #######################################
+            if astrometry:
+                image_astrom = dir_cal + name_i + '.fits'        
+                runAstrometry(hdr, image_astrom, Params_dict, Params_list, target, 
+                              se_config_1, name, dir_xym, dir_config,
+                              ra, dec, rad)
+        #######################################
+            if photometry:
+                image_photom = dir_wcs + name_i + '.new'
+                print(image_photom)
+                runPhotometry(image_photom, se_config_2, name, catalog_path, 
+                              dir_config, dir_cat, aps, name_i)
+                res_names.append(dir_cat + name_i + '.cat')
+            if remove_images:
+                os.remove(image_astrom)
+                os.remove(image_photom)
+                
+        hdulist = fits.HDUList([fits.PrimaryHDU()])    
+        
+        for i, res in enumerate(res_names):
+            D = asc.read(res)
+            x_min, x_max = np.min(D['X_IMAGE']), np.max(D['X_IMAGE'])
+            y_min, y_max = np.min(D['Y_IMAGE']), np.max(D['Y_IMAGE'])
+
+            D = D[((D['MAG_APER'] != 99) &
+                     (D['X_IMAGE'] > x_min + d) & (D['X_IMAGE'] < x_max - d) &
+                     (D['Y_IMAGE'] > y_min + d) & (D['Y_IMAGE'] < y_max - d)
+                     )]
+            
+            hdu = fits.BinTableHDU(data=D['VECTOR_ASSOC', 'MAG_APER'], 
+                                   name=f'TABLE_{i}')
+            hdulist.append(hdu)
+
+        hdulist.writeto(dir_cat + f'{name}.fits', overwrite=True)
+
+        for res in res_names:
+            os.remove(res)
+        
+    else:
+        #######################################
         if astrometry:
-            image_astrom = dir_cal + name_i + '.fits'        
+            image_astrom = dir_cal + name + '.fits'        
             runAstrometry(hdr, image_astrom, Params_dict, Params_list, target, 
                           se_config_1, name, dir_xym, dir_config,
                           ra, dec, rad)
-    #######################################
+        #######################################
         if photometry:
-            image_photom = dir_wcs + name_i + '.new'
-            print(image_photom)
+            image_photom = dir_wcs + name + '.new'
             runPhotometry(image_photom, se_config_2, name, catalog_path, 
-                          dir_config, dir_cat, aps, name_i)
+                          dir_config, dir_cat, aps)
         if remove_images:
             os.remove(image_astrom)
             os.remove(image_photom)
-    return T
-
-    '''
-    #######################################
-    if astrometry:
-        image_astrom = dir_cal + name + '.fits'        
-        runAstrometry(hdr, image_astrom, Params_dict, Params_list, target, 
-                      se_config_1, name, dir_xym, dir_config,
-                      ra, dec, rad)
-    #######################################
-    if photometry:
-        image_photom = dir_wcs + name + '.new'
-        runPhotometry(image_photom, se_config_2, name, catalog_path, 
-                      dir_config, dir_cat, aps)
-    if remove_images:
-        os.remove(image_astrom)
-        os.remove(image_photom)
     return T
 
 
@@ -256,7 +285,7 @@ def run(config_name, target, catalog_path, dir_data, dir_save, dir_configs,
     
     if N_images!=0:
         image_files = image_files[:N_images]
-
+    
     if k > 0:
         if multiproc_mode:
             manager = multiprocessing.Manager()
@@ -266,14 +295,15 @@ def run(config_name, target, catalog_path, dir_data, dir_save, dir_configs,
                 
                 processes = []
                 for file in image_files_i:
-                    #name = file[file.find(target):]
-                    #print(name, end=', ')  
+                    # name = file[file.find(target):]
+                    # print(name, end=', ')  
                 
                     p = multiprocessing.Process(target=process, args=(T, file, img_size_X, img_size_Y, k,
                                             Master, dir_cal, dir_wcs, Params_dict, Params_list,
                                             target, se_config_1, se_config_2, catalog_path,
                                             dir_configs, dir_cat, dir_xym, aps,
-                                            ra, dec, rad))
+                                            ra, dec, rad,
+                                            ))
                     processes.append(p)
                     p.start()
                 for p in processes:
@@ -286,6 +316,7 @@ def run(config_name, target, catalog_path, dir_data, dir_save, dir_configs,
         else:
             T = {}
             for i, file in enumerate(image_files):
+                print(file)
                 print(i, end=', ')
                 process(T, file, img_size_X, img_size_Y, k, Master, dir_cal, dir_wcs, 
                                 Params_dict, Params_list,

@@ -43,7 +43,7 @@ def main():
     if len(sys.argv)>1:
         config_name_paths = sys.argv[1]
     else:
-        config_name_paths = '../paths_F4.json'
+        config_name_paths = '../configs/paths_F5.json'
     
     with open(config_name_paths, 'r') as file:
         configs_paths = json.load(file)
@@ -69,6 +69,7 @@ def main():
     print(configs_paths)
     print('Start Main')
     print(f'    target={target}\n    N_images={N_images}')
+    # date = dates[0]
     for date in dates:
         print('\n\n\n------------------------------', date)
         dir_data = dir_raw + date + '/'
@@ -77,18 +78,17 @@ def main():
         if len(image_files) > min_targets:
             dir_save = dir_res + date + '/'
         
-            '''
             run_createCF(config_name_CF, dir_data, dir_save, 
                          img_size_X, img_size_Y)
 
             run_procRI(config_name_RI, target, catalog_path, 
                        dir_data, dir_save, dir_configs,
                        img_size_X, img_size_Y, N_images=N_images)
-            '''
-            run_createRLC(config_name_RI, date, dir_save)
-            
-            for name in ['Calibrated', 'WCS', 'XYMag', 'time.npy']:
-                subprocess.run(f'rm -r {dir_res}{date}/{name}', shell=True)
+
+          #  run_createRLC(config_name_RI, date, dir_save)
+           
+          #  for name in ['Calibrated', 'WCS', 'XYMag', 'time.npy']:
+          #      subprocess.run(f'rm -r {dir_res}{date}/{name}', shell=True)
 
         else:
             print(f'There are no {target} images')
